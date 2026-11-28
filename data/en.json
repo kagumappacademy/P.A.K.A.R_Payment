@@ -955,5 +955,14 @@
   "Panggilan telefon": "Phone call",
   "Hubungi kami": "Contact us",
   "WhatsApp tambahan (contoh: 601128511241)": "Additional WhatsApp number (e.g. 601128511241)",
-  "Ada pertanyaan?": "Have a question?"
+  "Ada pertanyaan?": "Have a question?",
+  "Kuki & analitik": "Cookies & analytics",
+  "Kami menggunakan Google Analytics untuk memahami cara website ini digunakan dan menilai keberkesanan kempen. Analitik hanya diaktifkan dengan kebenaran anda. Maklumat peserta dan penjaga tidak dihantar kepada pihak analitik.": "We use Google Analytics to understand how this website is used and to measure campaign effectiveness. Analytics is only enabled with your permission. Participant and guardian information is never sent to analytics providers.",
+  "Status semasa: analitik dibenarkan.": "Current status: analytics allowed.",
+  "Status semasa: analitik tidak dibenarkan.": "Current status: analytics not allowed.",
+  "Anda boleh menukar pilihan pada bila-bila masa melalui Tetapan kuki di bahagian bawah halaman.": "You can change your choice at any time through Cookie settings at the bottom of the page.",
+  "Terima analitik": "Accept analytics",
+  "Tolak": "Decline",
+  "Tutup tetapan kuki": "Close cookie settings",
+  "Tetapan kuki": "Cookie settings"
 }
