@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {validDesignSelector,designSections} from './visual-design.ts';
 import {defaultCollaborators,defaultCollaboratorTitle,defaultCollaboratorDescription} from './collaborators.ts';
 import {defaultOrganizerSecondaryPhone} from './organizer-contacts.ts';
+import {registrationAttributionSchema} from './attribution.ts';
 const text = (max = 200) => z.string().trim().min(1).max(max);
 const optionalText = (max = 200) => z.string().trim().max(max).default('');
 const asset = z.string().max(250).regex(/^$|^\/images\/[a-zA-Z0-9_./-]+$|^\/api\/files\/[a-f0-9-]{36}$/);
@@ -18,7 +19,9 @@ export const registrationSchema = z.object({
   guardianName: optionalText(120), guardianPhone: optionalText(25),
   track: z.enum(['menengah','universiti']),
   moduleIds: z.array(text(80)).min(1).max(20),sessionSelections:z.record(z.string().min(1).max(80),z.string().min(1).max(80)).refine(value=>Object.keys(value).length<=20).default({}), consent: z.literal(true),
-  idempotencyKey: z.uuid(), expectedTotal: z.number().min(0)
+  idempotencyKey: z.uuid(), expectedTotal: z.number().min(0),
+  // Optional campaign attribution. Invalid values are dropped and can never block a registration.
+  attribution: registrationAttributionSchema.optional().catch(undefined)
 }).superRefine((d,ctx)=> {
   if (d.age < 18 && (!d.guardianName || !/^[+\d\s()-]{8,25}$/.test(d.guardianPhone))) ctx.addIssue({code:'custom',message:'Nama dan telefon penjaga diperlukan bagi peserta bawah 18 tahun.'});
   if (new Set(d.moduleIds).size !== d.moduleIds.length) ctx.addIssue({code:'custom',message:'Pilihan modul berulang tidak dibenarkan.'});

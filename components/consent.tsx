@@ -4,13 +4,30 @@ import {usePathname} from 'next/navigation';
 import {createContext,useCallback,useContext,useEffect,useState,type ReactNode} from 'react';
 import {ShieldCheck} from 'lucide-react';
 import {Localized,usePreferences} from './preferences';
-import {CONSENT_COOKIE,CONSENT_DEFAULTS,CONSENT_MAX_AGE_SECONDS,gtmScriptUrl,isAnalyticsCookie,parseConsent,readCookie,serializeConsent,trackingEligible,type ConsentState,type TrackingConfig} from '@/lib/consent';
+import {CONSENT_COOKIE,CONSENT_DEFAULTS,CONSENT_MAX_AGE_SECONDS,gtmScriptUrl,isAnalyticsCookie,isExcludedPath,parseConsent,readCookie,serializeConsent,trackingEligible,type ConsentState,type TrackingConfig} from '@/lib/consent';
+import {ATTRIBUTION_COOKIE,ATTRIBUTION_MAX_AGE_SECONDS,decodeAttribution,encodeAttribution,mergeTouch,touchFromLanding,type StoredAttribution} from '@/lib/attribution';
+import {sanitizePageLocation,sanitizeReferrer,track} from '@/lib/analytics';
 
-type ConsentContextValue={available:boolean;analyticsGranted:boolean;openSettings:()=>void};
-const ConsentContext=createContext<ConsentContextValue>({available:false,analyticsGranted:false,openSettings:()=>{}});
+/** What the registration form sends: nothing when tracking is unavailable, a refusal marker, or campaign labels. */
+export type RegistrationAttributionPayload={v:1;consent:false}|({consent:true}&StoredAttribution)|undefined;
+/** trackingReady: GTM was started on this page, so components may push events (child effects run before the provider's). */
+type ConsentContextValue={available:boolean;analyticsGranted:boolean;trackingReady:boolean;openSettings:()=>void;attributionForRegistration:()=>RegistrationAttributionPayload};
+const ConsentContext=createContext<ConsentContextValue>({available:false,analyticsGranted:false,trackingReady:false,openSettings:()=>{},attributionForRegistration:()=>undefined});
 export const useConsent=()=>useContext(ConsentContext);
 
 type TrackingWindow=Window&{dataLayer?:unknown[];__pakarGtmBooted?:boolean};
+/** Landing URL and referrer of this page load, held in memory only. Persisted solely after analytics consent. */
+let landing:{href:string;referrer:string}|null=null;
+let lastPageView='',lastLocation='';
+
+function writeAttribution(value:StoredAttribution){
+ document.cookie=`${ATTRIBUTION_COOKIE}=${encodeAttribution(value)}; Path=/; Max-Age=${ATTRIBUTION_MAX_AGE_SECONDS}; SameSite=Lax${location.protocol==='https:'?'; Secure':''}`;
+}
+function currentAttribution():StoredAttribution|null{
+ const stored=decodeAttribution(readCookie(document.cookie,ATTRIBUTION_COOKIE));
+ if(stored||!landing)return stored;
+ const touch=touchFromLanding(landing.href,landing.referrer);return touch?mergeTouch(null,touch):null;
+}
 
 function writeConsentCookie(analytics:boolean){
  document.cookie=`${CONSENT_COOKIE}=${serializeConsent(analytics)}; Path=/; Max-Age=${CONSENT_MAX_AGE_SECONDS}; SameSite=Lax${location.protocol==='https:'?'; Secure':''}`;
@@ -31,7 +48,8 @@ function bootTagManager(config:TrackingConfig):boolean{
  function gtag(..._args:unknown[]){dataLayer.push(arguments);}
  gtag('consent','default',{...CONSENT_DEFAULTS});
  gtag('consent','update',{analytics_storage:'granted'});
- dataLayer.push({pakar_tracking_env:config.mode});
+ // GTM uses these (via Data Layer Variables) instead of the raw URL/referrer, so click IDs and other query values are never sent.
+ dataLayer.push({pakar_tracking_env:config.mode,page_location:sanitizePageLocation(location.href),page_referrer:sanitizeReferrer(landing?.referrer||'')});
  dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});
  return true;
 }
@@ -40,12 +58,23 @@ export function ConsentProvider({config,staffBrowser,children}:{config:TrackingC
  const pathname=usePathname();
  const [consent,setConsent]=useState<ConsentState|null>(null),[ready,setReady]=useState(false);
  const [eligible,setEligible]=useState(false),[settingsOpen,setSettingsOpen]=useState(false),[loadGtm,setLoadGtm]=useState(false);
- useEffect(()=>{setConsent(parseConsent(readCookie(document.cookie,CONSENT_COOKIE)));setReady(true);},[]);
+ useEffect(()=>{landing??={href:location.href,referrer:document.referrer};setConsent(parseConsent(readCookie(document.cookie,CONSENT_COOKIE)));setReady(true);},[]);
  useEffect(()=>{
   setEligible(trackingEligible(config,{pathname,search:location.search,hostname:location.hostname,framed:window.top!==window,staffBrowser}));
  },[config,pathname,staffBrowser]);
  const analyticsGranted=ready&&eligible&&!!consent?.analytics;
  useEffect(()=>{if(analyticsGranted&&bootTagManager(config))setLoadGtm(true);},[analyticsGranted,config]);
+ // Attribution (Option A): stored only once analytics consent exists, from this page load's landing URL.
+ useEffect(()=>{
+  if(!analyticsGranted||!landing)return;
+  const touch=touchFromLanding(landing.href,landing.referrer);
+  if(touch)writeAttribution(mergeTouch(decodeAttribution(readCookie(document.cookie,ATTRIBUTION_COOKIE)),touch));
+ },[analyticsGranted]);
+ // The only page_view source: one per path, never for excluded paths. GA4 history tracking must stay off.
+ useEffect(()=>{
+  if(!analyticsGranted||!(window as TrackingWindow).__pakarGtmBooted||isExcludedPath(pathname)||lastPageView===pathname)return;
+  if(track({event:'pakar_page_view',href:location.href,title:document.title,referrer:lastLocation||landing?.referrer||''})){lastPageView=pathname;lastLocation=location.origin+pathname;}
+ },[analyticsGranted,pathname]);
  const decide=useCallback((analytics:boolean)=>{
   const wasLoaded=!!(window as TrackingWindow).__pakarGtmBooted;
   writeConsentCookie(analytics);
@@ -57,8 +86,13 @@ export function ConsentProvider({config,staffBrowser,children}:{config:TrackingC
   setConsent(parseConsent(serializeConsent(analytics)));setSettingsOpen(false);
  },[]);
  const openSettings=useCallback(()=>setSettingsOpen(true),[]);
+ const attributionForRegistration=useCallback(():RegistrationAttributionPayload=>{
+  if(config.mode==='off'||!eligible)return undefined;
+  if(!analyticsGranted)return {v:1,consent:false};
+  const value=currentAttribution();return value?{consent:true,...value}:{v:1,consent:false};
+ },[config.mode,eligible,analyticsGranted]);
  const available=config.mode!=='off'&&eligible;
- return <ConsentContext.Provider value={{available,analyticsGranted,openSettings}}>
+ return <ConsentContext.Provider value={{available,analyticsGranted,trackingReady:loadGtm&&analyticsGranted,openSettings,attributionForRegistration}}>
   {children}
   {available&&ready&&(!consent||settingsOpen)&&<ConsentBanner current={consent} settings={settingsOpen} onDecide={decide} onClose={consent?()=>setSettingsOpen(false):undefined}/>}
   {loadGtm&&<Script id="pakar-gtm" src={gtmScriptUrl(config)} strategy="afterInteractive"/>}

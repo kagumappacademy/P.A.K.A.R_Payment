@@ -9,6 +9,7 @@ import {SessionSummary} from './module-schedule';
 import { money } from '@/lib/pricing';
 import {paymentAvailability} from '@/lib/payment-availability';
 import type { Registration, Settings } from '@/lib/types';
+import { analyticsItem, track as trackEvent } from '@/lib/analytics';
 
 export function Payment({registration:r,accessToken,settings:s,onUpdate}:{registration:Registration;accessToken:string;settings:Settings;onUpdate:(r:Registration)=>void}) {
   const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[copied,setCopied]=useState(false),[revision,setRevision]=useState(0);
@@ -21,6 +22,8 @@ export function Payment({registration:r,accessToken,settings:s,onUpdate}:{regist
     try {
       const body=new FormData();body.set('registrationId',r.id);body.set('accessToken',accessToken);body.set('file',file);
       const result=await api<{registration:Registration}>('/api/registrations/receipt',{method:'POST',body});onUpdate(result.registration);setRevision(n=>n+1);
+      // Receipt submitted for manual review. NOT a purchase: payment is verified later by staff.
+      trackEvent({event:'add_payment_info',href:location.href,value:r.total,paymentType:qrReady?'duitnow_qr':'bank_transfer',items:r.modules.map(m=>analyticsItem({...m,track:r.track},m.session))},`add_payment_info:${r.id}`);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   async function refresh(){

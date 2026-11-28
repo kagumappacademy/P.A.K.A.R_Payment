@@ -1,6 +1,6 @@
 # PAKAR tracking — setup runbook (Release 1)
 
-Status: P1 implemented locally. **Production tracking stays OFF** until the Release 1 gate passes.
+Status: P1–P3 implemented locally (PASS LOCAL). **Production tracking stays OFF** until the Release 1 gate passes.
 Never paste tokens, `gtm_auth` values or database credentials into chat, tickets or Git.
 
 ## How it works
@@ -91,6 +91,89 @@ appear once after accepting analytics, and nothing appears before.
 G8. **Publishing.** Do not press Submit yet. When the code is on a Preview deployment: Submit → Publish to
 environment **Vercel Preview** only. Publishing to **Live** happens at the Release 1 gate, together with setting
 Production `PAKAR_TRACKING_MODE=live`.
+
+## P2 — GA4 funnel events (dataLayer contract)
+
+All pushes happen only after analytics consent and only on eligible pages. `ecommerce` events are preceded by
+`{ecommerce: null}`. Every event carries a sanitised `page_location` (origin + path + `utm_*` only).
+
+| dataLayer `event` | When | GA4 event | Extra keys |
+|---|---|---|---|
+| (boot entry, no event) | Before `gtm.js` | — | `pakar_tracking_env`, `page_location`, `page_referrer` (origin only) |
+| `pakar_page_view` | Once per path (hard load or client navigation) | `page_view` | `page_path`, `page_title`, `page_referrer` |
+| `view_item_list` | Module list ≥20% visible, once per track | `view_item_list` | `ecommerce.item_list_id = landing-<track>` |
+| `view_item` | Module details opened | `view_item` | `ecommerce` (MYR, value = module price) |
+| `select_item` | "Pilih modul ini" | `select_item` | `ecommerce.item_list_id` |
+| `registration_started` | Registration form opened | `registration_started` | `pakar_track` |
+| `registration_step` | Participant step completed | `registration_step` | `pakar_track`, `step_name = details_completed` |
+| `begin_checkout` | Registration saved (server 200/201) | `begin_checkout` | `ecommerce` (value = total, `coupon = combo_<n>pct`) |
+| `add_payment_info` | Receipt uploaded for review | `add_payment_info` | `ecommerce.payment_type = duitnow_qr \| bank_transfer` |
+
+Items: `item_id` (module slug), `item_name`, `item_category` (track), `item_category2` (`online`/`physical`/`mixed`),
+`item_category3` (registration only, **derived** location: `skudai`/`medini`/`larkin`/`online`/`unclassified`), `price`, `quantity`.
+**No `purchase` event exists.** Receipt upload is not a verified payment; verified payments come from the database (Release 2 dashboard).
+
+### GTM configuration for P2 (add to steps G3–G4)
+
+Built-in variables: enable **Event**.
+
+Data Layer Variables (version 2): `DLV - page_location` (`page_location`), `DLV - page_referrer` (`page_referrer`),
+`DLV - page_title` (`page_title`), `DLV - pakar_track` (`pakar_track`), `DLV - step_name` (`step_name`).
+
+Google tag (from G4), add configuration parameters: `page_location` = `{{DLV - page_location}}`,
+`page_referrer` = `{{DLV - page_referrer}}`.
+
+Variable **Google tag: Event settings** `GA4 - Event settings`: `page_location` = `{{DLV - page_location}}`,
+`page_referrer` = `{{DLV - page_referrer}}`.
+
+Triggers (Custom Event, each with condition `{{DLV - pakar_tracking_env}}` matches RegEx `^(live|test)$`):
+- `CE - pakar_page_view`: event name `pakar_page_view`
+- `CE - PAKAR ecommerce`: event name (RegEx) `^(view_item_list|view_item|select_item|begin_checkout|add_payment_info)$`
+- `CE - PAKAR registration`: event name (RegEx) `^(registration_started|registration_step)$`
+
+Tags (Google Analytics: GA4 Event, Measurement ID `{{LT - GA4 Measurement ID}}`, Event settings `GA4 - Event settings`,
+Consent: require `analytics_storage`):
+- `GA4 - page_view`: event name `page_view`; parameter `page_title` = `{{DLV - page_title}}`; trigger `CE - pakar_page_view`
+- `GA4 - ecommerce`: event name `{{Event}}`; More settings → Ecommerce → **Send Ecommerce data**, source Data Layer; trigger `CE - PAKAR ecommerce`
+- `GA4 - registration`: event name `{{Event}}`; parameters `pakar_track` = `{{DLV - pakar_track}}`, `step_name` = `{{DLV - step_name}}`; trigger `CE - PAKAR registration`
+
+GA4 Admin (both properties): Custom definitions → event-scoped dimensions `pakar_track`, `step_name`.
+Key events: mark `begin_checkout` (registration saved). Do **not** create a `purchase` key event.
+
+Acceptance in Tag Assistant / DebugView: exactly one `page_view` per path, no automatic `page_view` from the Google
+tag, `page_location` without `fbclid`/`ttclid`/`sesi`/`modul`, the 8 event types above, nothing before consent.
+
+## P3 — Attribution (Option A)
+
+- After analytics consent: cookie `pakar_attr` (30 days) with first touch and last non-direct touch:
+  `source, medium, campaign, content, term` (validated), `landing_path`, `referrer_host`, `has_fbclid`, `has_ttclid`
+  (booleans), `captured_at`. Click-ID values, full referrer URLs and other query values are never stored.
+- The landing URL of the current page load is held in memory only, so consent given later in the same visit still
+  attributes the visit. Nothing is written before consent.
+- Registration sends `attribution`: absent (tracking off), `{v:1, consent:false}` (declined/no choice), or the
+  campaign data. The server validates it strictly, adds `channel` (`meta`, `tiktok`, `google`, `other_campaign`,
+  `referral`, `direct`), `paid` and `first_channel`, and stores it in the registration record. Invalid input is dropped
+  and never blocks a registration. Idempotent re-submission keeps the original value.
+- Reporting coverage (Release 2): captured / no consent / not captured (field absent).
+- UTM convention for new or duplicated campaigns: `utm_source=meta|tiktok`, `utm_medium=paid_social`,
+  `utm_campaign=pakar2026_<broad|online|physical>_<national|skudai|medini|larkin>`, `utm_content=<creative_id>`.
+  Untagged Meta clicks are still recognised through `fbclid` presence or a Facebook/Instagram referrer.
+
+### Retention and deletion (D6, subject to organisational privacy approval)
+
+Retention date: `PAKAR_ATTRIBUTION_RETAIN_UNTIL` (default `2027-06-30`). Only the `attribution` field is removed;
+registration, payment and approval data are untouched.
+
+```bash
+# Individual request (dry run, then apply)
+node --env-file=.env.local scripts/purge-attribution.mjs --reference PKR-XXXXXX
+node --env-file=.env.local scripts/purge-attribution.mjs --reference PKR-XXXXXX --apply --confirm-host <db-hostname>
+# After the retention date
+node --env-file=.env.local scripts/purge-attribution.mjs --expired
+node --env-file=.env.local scripts/purge-attribution.mjs --expired --apply --confirm-host <db-hostname>
+```
+Visitor-side withdrawal (*Tetapan kuki* → *Tolak*) deletes `pakar_attr` immediately.
+Editing a record changes its `updated_at`; staff with that record open may be asked to reload before archiving.
 
 ## Rollback
 

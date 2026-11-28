@@ -37,6 +37,7 @@ export type Registration = {
   deletedAt?:string;deletedReason?:string;deletedByRole?:'admin'|'finance';
   registrationHistory?:{action:'archived'|'restored';at:string;role:'admin'|'finance';reason:string}[];
   adminNote: string; createdAt: string; updatedAt: string;
+  attribution?: import('./attribution').RegistrationAttribution;
 };
 export type PaymentReviewEvent={action:'approved'|'reopened'|'rejected';at:string;role:'admin'|'finance';note:string;total:number;receiptId:string|null;batchId?:string};
 export type PaymentReceiptSnapshot = {
