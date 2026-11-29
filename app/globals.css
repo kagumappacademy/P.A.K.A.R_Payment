@@ -457,3 +457,16 @@ body{position:relative;isolation:isolate}
 .footer-consent-link{all:unset;cursor:pointer;color:inherit}
 .footer-consent-link:hover,.footer-consent-link:focus-visible{color:var(--cyan);text-decoration:underline}
 @media(max-width:680px){.consent-banner{left:8px;right:8px;bottom:8px}.consent-banner-inner{flex-direction:column;gap:10px;padding:14px 16px}.consent-icon{display:none}.consent-actions{width:100%;min-width:0;flex-direction:row;flex-wrap:wrap}.consent-actions .button{flex:1 1 140px;width:auto}}
+
+/* P4 marketing dashboard */
+.marketing-filter{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin:22px 0}.marketing-filter .field{flex:1 1 180px;margin:0}.marketing-filter>.button{min-height:48px}
+.marketing-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.marketing-stats .stat-card strong{font-size:26px}
+.marketing-status{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 20px}.marketing-status span{padding:8px 14px;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--muted);font-size:13px}.marketing-status b{color:var(--text);margin-left:6px}
+.marketing-table-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.marketing-table-head .finance-tabs{margin:0 0 14px}
+.marketing-note,.marketing-empty{color:var(--muted);font-size:13px;line-height:1.6;margin-top:14px}
+.marketing-spend,.marketing-ga{margin-top:20px}.marketing-spend-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;margin:16px 0}.marketing-spend-form .field{margin:0}.marketing-spend-form>.button{min-height:48px}
+.marketing-import{margin:6px 0 18px}.marketing-import summary{cursor:pointer;font-weight:700;color:var(--cyan)}.marketing-import p{font-size:13px;color:var(--muted);margin:10px 0}.marketing-import textarea{width:100%;font-family:ui-monospace,monospace;font-size:13px}.marketing-import-actions{display:flex;gap:16px;align-items:center;margin-top:10px}
+.danger-link{display:inline-flex;align-items:center;gap:6px;color:#d64550}
+.marketing-ga{display:flex;justify-content:space-between;align-items:center;gap:18px}.marketing-ga p{color:var(--muted);font-size:14px;margin-top:6px;max-width:680px}.marketing-ga .button{white-space:nowrap}
+@media(max-width:900px){.marketing-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.marketing-spend-form{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.marketing-stats{grid-template-columns:1fr 1fr}.marketing-stats .stat-card strong{font-size:20px}.marketing-spend-form{grid-template-columns:1fr}.marketing-ga{flex-direction:column;align-items:flex-start}}
