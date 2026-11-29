@@ -459,6 +459,8 @@ body{position:relative;isolation:isolate}
 @media(max-width:680px){.consent-banner{left:8px;right:8px;bottom:8px}.consent-banner-inner{flex-direction:column;gap:10px;padding:14px 16px}.consent-icon{display:none}.consent-actions{width:100%;min-width:0;flex-direction:row;flex-wrap:wrap}.consent-actions .button{flex:1 1 140px;width:auto}}
 
 /* P4 marketing dashboard — reuses portal tokens (surface, border, muted, cyan, purple) and Finance status colours */
+.admin-main,.mkt,.mkt>*{min-width:0}
+.mkt .table-scroll{max-width:100%}
 .mkt{--mkt-green:#32b888;--mkt-amber:#db9a31;--mkt-red:#df7288;display:flex;flex-direction:column;gap:18px;padding-bottom:20px}
 .mkt h2{font-size:16px;font-weight:700;letter-spacing:-.01em;margin:0}
 .mkt-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
