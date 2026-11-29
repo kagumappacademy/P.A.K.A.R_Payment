@@ -18,6 +18,8 @@ import {activeSessions,moduleSessions,selectModuleSessions,sessionText} from '@/
 import {paymentAvailability} from '@/lib/payment-availability';
 import {registrationIsOpen} from '@/lib/registration-availability';
 import type { Registration } from '@/lib/types';
+import {buildMarketingReport,myDate,type SpendRow} from '@/lib/marketing-report';
+import {adSpendSchema,parseSpendCsv} from '@/lib/ad-spend';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ path: string[] }> };
@@ -30,6 +32,18 @@ async function rateLimit(request:NextRequest,scope:string,limit:number,windowMs=
   const id=hash(`${scope}:${ip}`), now=Date.now();
   await db().execute('INSERT INTO rate_limits (id,hits,expires) VALUES (?,1,?) ON CONFLICT(id) DO UPDATE SET hits=CASE WHEN expires<? THEN 1 ELSE hits+1 END, expires=CASE WHEN expires<? THEN ? ELSE expires END',[id,now+windowMs,now,now,now+windowMs]);
   if(Number((await rows('SELECT hits FROM rate_limits WHERE id=?',[id]))[0]?.hits)>limit) throw new HttpError(429,'Terlalu banyak cubaan. Sila cuba semula selepas 15 minit.');
+}
+let spendTableReady=false;
+/** Additive table for manual ad spend (P4); created on first use, never altered. */
+async function ensureSpendTable(){
+  if(spendTableReady)return;
+  await db().execute("CREATE TABLE IF NOT EXISTS ad_spend (id TEXT PRIMARY KEY NOT NULL, spend_date TEXT NOT NULL, platform TEXT NOT NULL, campaign TEXT NOT NULL, content TEXT NOT NULL DEFAULT '', amount_cents INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))");
+  spendTableReady=true;
+}
+async function spendRows():Promise<SpendRow[]>{
+  await ensureSpendTable();
+  const {rows:list}=await db().execute('SELECT id,spend_date,platform,campaign,content,amount_cents,note FROM ad_spend ORDER BY spend_date DESC, created_at DESC');
+  return list.map(r=>({id:String(r.id),date:String(r.spend_date),platform:String(r.platform) as SpendRow['platform'],campaign:String(r.campaign),content:String(r.content),amount:Number(r.amount_cents)/100,note:String(r.note)}));
 }
 async function requireAdmin() { const admin=await getAdmin(); if(!admin)throw new HttpError(401,'Sila log masuk sebagai admin.');return admin; }
 async function audit(adminId:string,action:string,target:string) { await db().execute('INSERT INTO audit_logs (id,admin_id,action,target) VALUES (?,?,?,?)',[randomUUID(),adminId,action,target]); }
@@ -65,6 +79,15 @@ async function handle(request:NextRequest,context:Context) {
   if(path[0]==='staff'){
     const actor=await getStaff();if(!actor)throw new HttpError(401,'Sila log masuk.');
     if(route==='staff/registrations'&&method==='GET')return reply({registrations:(await rows('SELECT * FROM registrations ORDER BY created_at DESC')).map(parseRegistration).map(financeRecord)});
+    if(route==='staff/marketing'&&method==='GET'){
+      const q=request.nextUrl.searchParams,today=myDate(new Date().toISOString());
+      const date=z.union([z.literal(''),z.iso.date()]);
+      const to=date.parse(q.get('to')||'')||today,from=date.parse(q.get('from')||'')||myDate(new Date(Date.parse(to+'T00:00:00Z')-29*86400000).toISOString());
+      const basis=z.enum(['registration','approval']).catch('registration').parse(q.get('basis'));
+      if(from>to)throw new HttpError(400,'Tarikh mula mesti sebelum tarikh akhir.');
+      const [records,spend]=await Promise.all([rows('SELECT * FROM registrations'),spendRows()]);
+      return reply({report:buildMarketingReport(records.map(parseRegistration),spend,{from,to,basis}),spend:spend.filter(s=>s.date>=from&&s.date<=to),canManageSpend:actor.role==='admin'});
+    }
     if((route==='staff/registrations/archive'||route==='staff/registrations/restore')&&method==='POST'){
       const input=z.object({id:z.uuid(),expectedUpdatedAt:z.string(),reason:z.string().trim().min(3).max(500).optional()}).strict().parse(await request.json());const action=route.endsWith('/restore')?'restore':'archive';
       const tx=await db().transaction('write');try{const found=await tx.execute({sql:'SELECT * FROM registrations WHERE id=?',args:[input.id]});if(!found.rows[0])throw new HttpError(404,'Pendaftaran tidak ditemui.');const record=parseRegistration(found.rows[0]);let updated;try{updated=changeRegistrationArchive(record,{...input,action},actor.role,new Date().toISOString());}catch(e){throw new HttpError(409,(e as Error).message);}
@@ -191,6 +214,24 @@ async function handle(request:NextRequest,context:Context) {
       const input=z.object({menengah:z.boolean(),universiti:z.boolean()}).strict().parse(await request.json());
       await db().execute("UPDATE settings SET content=json_set(content,'$.tracks.menengah.visible',json(?),'$.tracks.universiti.visible',json(?)) WHERE id=1",[JSON.stringify(input.menengah),JSON.stringify(input.universiti)]);
       await audit(admin.id,'tracks.visibility','settings');return reply({ok:true});
+    }
+    if(route==='admin/marketing/spend'&&method==='POST'){
+      const input=adSpendSchema.parse(await request.json());await ensureSpendTable();const id=randomUUID();
+      await db().batch([{sql:'INSERT INTO ad_spend (id,spend_date,platform,campaign,content,amount_cents,note,created_by) VALUES (?,?,?,?,?,?,?,?)',args:[id,input.date,input.platform,input.campaign,input.content,Math.round(input.amount*100),input.note,admin.id]},{sql:'INSERT INTO audit_logs (id,admin_id,action,target) VALUES (?,?,?,?)',args:[randomUUID(),admin.id,'ad-spend.create',id]}],'write');
+      return reply({ok:true,id},201);
+    }
+    if(route==='admin/marketing/spend/import'&&method==='POST'){
+      const {csv}=z.object({csv:z.string().max(200_000)}).strict().parse(await request.json());const {rows:list,errors}=parseSpendCsv(csv);
+      if(errors.length)throw new HttpError(400,errors.slice(0,5).join(' · '));
+      if(!list.length)throw new HttpError(400,'Tiada baris perbelanjaan untuk diimport.');
+      await ensureSpendTable();const batchId=randomUUID();
+      await db().batch([...list.map(r=>({sql:'INSERT INTO ad_spend (id,spend_date,platform,campaign,content,amount_cents,note,created_by) VALUES (?,?,?,?,?,?,?,?)',args:[randomUUID(),r.date,r.platform,r.campaign,r.content,Math.round(r.amount*100),r.note,admin.id]})),{sql:'INSERT INTO audit_logs (id,admin_id,action,target) VALUES (?,?,?,?)',args:[randomUUID(),admin.id,'ad-spend.import',`${batchId}:${list.length}`]}],'write');
+      return reply({ok:true,count:list.length});
+    }
+    if(route==='admin/marketing/spend/delete'&&method==='POST'){
+      const {id}=z.object({id:z.uuid()}).strict().parse(await request.json());await ensureSpendTable();
+      const result=await db().execute('DELETE FROM ad_spend WHERE id=?',[id]);if(!result.rowsAffected)throw new HttpError(404,'Rekod perbelanjaan tidak ditemui.');
+      await audit(admin.id,'ad-spend.delete',id);return reply({ok:true});
     }
     if(route==='admin/registrations' && method==='GET') return reply({registrations:(await rows("SELECT * FROM registrations WHERE json_extract(content,'$.deletedAt') IS NULL ORDER BY created_at DESC")).map(parseRegistration)});
     if(route==='admin/registrations/archive'&&method==='POST'){

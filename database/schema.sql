@@ -45,3 +45,10 @@ BEGIN
 END;
 
 CREATE TABLE IF NOT EXISTS staff_accounts(id TEXT PRIMARY KEY NOT NULL,role TEXT NOT NULL UNIQUE CHECK(role IN ('admin','finance')),code_hash TEXT NOT NULL);
+
+-- P4 marketing dashboard: manual advertising spend (also created on first use by the API).
+CREATE TABLE IF NOT EXISTS ad_spend (
+  id TEXT PRIMARY KEY NOT NULL, spend_date TEXT NOT NULL, platform TEXT NOT NULL, campaign TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '', amount_cents INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
