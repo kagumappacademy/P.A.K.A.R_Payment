@@ -66,6 +66,8 @@ G3. **Variables** (GTM → Variables → New):
 
 G4. **Edit the GA4 Google tag** ("Google Analytics G-K31MPRQXC9"):
 - Tag ID: `{{LT - GA4 Measurement ID}}`
+- Note: the GA4 destination ignores configuration-level `send_page_view`; the site code queues a global
+  `gtag('set', {send_page_view:false})` before GTM starts, so every page_view comes from our sanitised tag.
 - Configuration parameters: `send_page_view` = `false`, `allow_google_signals` = `false`,
   `allow_ad_personalization_signals` = `false`, `debug_mode` = `{{LT - GA4 debug_mode}}`
 - Advanced → Consent settings → Require additional consent: `analytics_storage`
