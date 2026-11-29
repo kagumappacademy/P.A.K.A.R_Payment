@@ -558,7 +558,7 @@ body{position:relative;isolation:isolate}
  .mkt-table td{display:block;padding:0!important;border:0!important;text-align:left!important;white-space:normal;font-size:14px}
  .mkt-table td.mkt-name{grid-column:1/-1;min-width:0}
  .mkt-table td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;font-weight:500;color:var(--muted)}
- .mkt-spend-table tr{grid-template-columns:repeat(3,minmax(0,1fr)) 40px}.mkt-spend-table td.mkt-name{grid-column:1/4}.mkt-spend-table .mkt-row-action{grid-column:4;grid-row:1;width:auto}
+ .mkt-spend-table tr{position:relative;grid-template-columns:1fr 1fr}.mkt-spend-table td.mkt-name{padding-right:48px!important}.mkt-spend-table .mkt-row-action{position:absolute;top:12px;right:0;width:auto}
  .mkt-inline-bar{display:none}
  .mkt-spend-form{grid-template-columns:1fr}.mkt-wide{grid-column:auto}
 }
