@@ -37,18 +37,25 @@ try{
   const layer=await dataLayer(page);
   assert.deepEqual(layer[0].slice(0,2),['consent','default']);assert.equal(layer[0][2].analytics_storage,'denied');assert.equal(layer[0][2].ad_storage,'denied');
   assert.deepEqual(layer[1],['consent','update',{analytics_storage:'granted'}]);
-  assert.equal(layer[2].pakar_tracking_env,'test');assert.equal(layer[2].page_location,base+'/');assert.equal(layer[3].event,'gtm.js');
+  assert.deepEqual(layer[2],['set',{send_page_view:false}],'global send_page_view:false must be queued before GTM starts');
+  assert.equal(layer[3].pakar_tracking_env,'test');assert.equal(layer[3].page_location,base+'/');assert.equal(layer[4].event,'gtm.js');
+  assert.ok(layer.findIndex(entry=>Array.isArray(entry)&&entry[0]==='set')<layer.findIndex(entry=>entry&&entry.event==='gtm.js'));
   assert.ok(!layer.some(entry=>Array.isArray(entry)&&entry[0]==='consent'&&entry[2]?.ad_storage==='granted'));
   ok('accept: GTM (Preview environment) requested once, after consent defaults (ads denied) and analytics grant');
   await page.getByRole('navigation',{name:'Navigasi utama'}).getByRole('link',{name:'Semak status'}).click();await page.waitForURL(/\/semak$/);await page.waitForTimeout(500);
   assert.equal(gtm.length,1);assert.equal(await page.evaluate(()=>window.__gtmStubLoads),1);ok('client-side navigation does not load GTM again');
   await page.reload();await page.waitForFunction(()=>window.__gtmStubLoads===1);assert.equal(gtm.length,2);assert.equal(await banner(page).count(),0);ok('returning visitor: saved consent loads GTM once per page load without the banner');
   const other=external.filter(url=>GOOGLE.test(url)&&!/googletagmanager\.com\/gtm\.js/.test(url));assert.equal(other.length,0);ok('no pixel or advertising requests');
+  // Record dataLayer commands across the withdrawal reload, to prove consent is revoked before cookies are deleted.
+  await page.evaluate(()=>{const dl=window.dataLayer,push=dl.push.bind(dl);dl.push=(...items)=>{for(const item of items){const entry=item&&typeof item==='object'&&'length' in item&&!Array.isArray(item)?Array.from(item):item;const log=JSON.parse(sessionStorage.getItem('qa-dl')||'[]');log.push({entry,cookies:document.cookie.split(';').map(c=>c.split('=')[0].trim()).filter(n=>n.startsWith('_ga'))});sessionStorage.setItem('qa-dl',JSON.stringify(log));}return push(...items);};});
   await page.getByRole('button',{name:'Tetapan kuki'}).click();await banner(page).getByText('Status semasa: analitik dibenarkan.').waitFor();
   await Promise.all([page.waitForEvent('load'),banner(page).getByRole('button',{name:'Tolak'}).click()]);await page.waitForTimeout(800);
   const names=(await context.cookies(base)).map(cookie=>cookie.name);assert.ok(!names.some(name=>name.startsWith('_ga')),names.join());assert.ok(names.includes('pakar-theme'));
   assert.match(await consentCookie(context),/^1\.0\./);assert.equal(gtm.length,2);assert.equal(await page.evaluate(()=>window.dataLayer),undefined);
-  assert.ok(!names.includes('pakar_attr'));ok('withdrawal: _ga and attribution cookies deleted, preferences kept, page reloaded without GTM');
+  assert.ok(!names.includes('pakar_attr'));const withdrawalLog=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa-dl')||'[]'));
+  const revoke=withdrawalLog.find(item=>Array.isArray(item.entry)&&item.entry[0]==='consent'&&item.entry[2]?.analytics_storage==='denied');
+  assert.ok(revoke,'consent update denied must be pushed on withdrawal');assert.ok(revoke.cookies.length>0,'revocation happens before analytics cookies are deleted');
+  ok('withdrawal: consent revoked in running tags first, then _ga and attribution cookies deleted, preferences kept, page reloaded without GTM');
   await context.close();}
  const granted={name:'pakar-consent',value:'1.1.2026-11-28'};
  for(const [label,path,cookies] of [['admin page','/admin',[granted]],['finance redirect','/finance',[granted]],['staff page','/staff/registrations',[granted]],['visual editor preview','/?pakar-editor=1',[granted]],['staff browser on a public page','/',[granted,{name:'pakar_admin',value:'presence-only'}]]]){

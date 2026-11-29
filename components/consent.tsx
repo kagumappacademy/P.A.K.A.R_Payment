@@ -48,6 +48,10 @@ function bootTagManager(config:TrackingConfig):boolean{
  function gtag(..._args:unknown[]){dataLayer.push(arguments);}
  gtag('consent','default',{...CONSENT_DEFAULTS});
  gtag('consent','update',{analytics_storage:'granted'});
+ // The GA4 destination initialises itself as soon as its script loads and would send its own page_view
+ // with the raw URL and referrer. A global set before GTM starts is the only setting it honours, so every
+ // page_view comes from our sanitised pakar_page_view tag (one per path).
+ gtag('set',{send_page_view:false});
  // GTM uses these (via Data Layer Variables) instead of the raw URL/referrer, so click IDs and other query values are never sent.
  dataLayer.push({pakar_tracking_env:config.mode,page_location:sanitizePageLocation(location.href),page_referrer:sanitizeReferrer(landing?.referrer||'')});
  dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});
@@ -79,6 +83,8 @@ export function ConsentProvider({config,staffBrowser,children}:{config:TrackingC
   const wasLoaded=!!(window as TrackingWindow).__pakarGtmBooted;
   writeConsentCookie(analytics);
   if(!analytics){
+   // Revoke consent in the running tags first; otherwise GA4 rewrites its cookies while the page unloads.
+   if(wasLoaded){const dataLayer=(window as TrackingWindow).dataLayer;if(dataLayer)(function(..._args:unknown[]){dataLayer.push(arguments);})('consent','update',{analytics_storage:'denied'});}
    deleteAnalyticsCookies();
    // A loaded container cannot be unloaded; reloading guarantees no further collection.
    if(wasLoaded){location.reload();return;}
