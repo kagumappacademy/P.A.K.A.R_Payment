@@ -478,12 +478,12 @@ body{position:relative;isolation:isolate}
 .mkt-hero{display:grid;grid-template-columns:1fr 1fr;gap:0;background:var(--surface);border:1px solid var(--border);border-radius:15px;overflow:hidden}
 .mkt-hero-main{display:flex;flex-direction:column;gap:8px;padding:20px 22px;min-width:0}
 .mkt-hero-main+.mkt-hero-main{border-left:1px solid var(--border)}
-.mkt-hero-main strong{font-family:var(--display);font-size:40px;line-height:1.05;letter-spacing:-.02em;overflow-wrap:anywhere}
+.mkt-hero-main strong{font-family:var(--display);font-size:clamp(28px,2.5vw,38px);line-height:1.05;letter-spacing:-.02em;white-space:nowrap}
 .mkt-hero-main small,.mkt-metric small{font-size:12px;line-height:1.5;color:var(--muted)}
 .mkt-paid,.mkt-hero-main:first-child .mkt-label svg{color:var(--mkt-green)}
 .mkt-revenue,.mkt-hero-main+.mkt-hero-main .mkt-label svg{color:var(--cyan)}
 .mkt-metric{display:flex;flex-direction:column;gap:8px;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:15px;min-width:0}
-.mkt-metric strong{font-family:var(--display);font-size:26px;line-height:1.1;overflow-wrap:anywhere}
+.mkt-metric strong{font-family:var(--display);font-size:clamp(20px,1.7vw,26px);line-height:1.1;white-space:nowrap}
 .mkt-metric.amber svg,.mkt-metric.amber strong{color:var(--mkt-amber)}
 .mkt-metric.purple svg,.mkt-metric.purple strong{color:var(--purple)}
 .mkt-metric.green svg,.mkt-metric.green strong{color:var(--mkt-green)}
@@ -532,6 +532,7 @@ body{position:relative;isolation:isolate}
 .mkt-import-row{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}.mkt-import-row .field{flex:1 1 260px}.mkt-import-row .text-link{display:inline-flex;align-items:center;gap:6px;padding-bottom:12px}
 .mkt-import textarea{width:100%;font-family:ui-monospace,monospace;font-size:13px}
 .mkt-spend-table td:first-child{min-width:200px}
+.mkt-more{display:block;margin:12px auto 0;font-weight:600}
 .mkt-row-action{width:48px}.mkt-delete{color:var(--mkt-red)}.mkt-delete:hover{border-color:var(--mkt-red)}
 .mkt-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .mkt-foot details{flex:1 1 420px}.mkt-foot summary{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:600}

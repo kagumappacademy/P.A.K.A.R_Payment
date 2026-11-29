@@ -147,7 +147,8 @@ function DailyTable({rows}:{rows:MarketingReport['daily']}){
 function SpendPanel({data,onChanged,onError}:{data:Data;onChanged:(message:string)=>Promise<void>;onError:(message:string)=>void}){
  const {t}=usePreferences();
  const blank={date:myToday(),platform:'meta' as keyof typeof PLATFORMS,campaign:'',content:'',amount:'',note:''};
- const [form,setForm]=useState(blank),[csv,setCsv]=useState(''),[busy,setBusy]=useState(false),[open,setOpen]=useState<'add'|'import'|null>(null);
+ const [form,setForm]=useState(blank),[csv,setCsv]=useState(''),[busy,setBusy]=useState(false),[open,setOpen]=useState<'add'|'import'|null>(null),[showAll,setShowAll]=useState(false);
+ const LIMIT=8,visible=showAll?data.spend:data.spend.slice(0,LIMIT);
  const total=data.spend.reduce((s,x)=>s+x.amount,0);
  async function run(action:()=>Promise<string>){setBusy(true);onError('');try{await onChanged(await action());}catch(e){onError((e as Error).message);}finally{setBusy(false);}}
  const add=(e:React.FormEvent)=>{e.preventDefault();run(async()=>{await api('/api/admin/marketing/spend',{method:'POST',body:JSON.stringify({...form,amount:Number(form.amount)})});setForm({...blank,date:form.date,platform:form.platform});return 'Perbelanjaan disimpan.';});};
@@ -174,11 +175,11 @@ function SpendPanel({data,onChanged,onError}:{data:Data;onChanged:(message:strin
    <label className="field"><span>Atau tampal kandungan CSV</span><textarea rows={4} value={csv} onChange={e=>setCsv(e.target.value)} placeholder={CSV_TEMPLATE}/></label>
    <div className="mkt-panel-actions"><button type="button" className="button button-small" disabled={busy||!csv.trim()} onClick={importCsv}><Upload size={15}/>Import</button></div>
   </div>}
-  {data.spend.length?<div className="table-scroll"><table className="mkt-table mkt-spend-table"><thead><tr><th>Kempen</th><th>Tarikh</th><th>Platform</th><th>Kreatif</th><th>Jumlah</th>{data.canManageSpend&&<th><span className="mkt-sr">Tindakan</span></th>}</tr></thead><tbody>{data.spend.map(s=><tr key={s.id}>
+  {data.spend.length?<div className="table-scroll"><table className="mkt-table mkt-spend-table"><thead><tr><th>Kempen</th><th>Tarikh</th><th>Platform</th><th>Kreatif</th><th>Jumlah</th>{data.canManageSpend&&<th><span className="mkt-sr">Tindakan</span></th>}</tr></thead><tbody>{visible.map(s=><tr key={s.id}>
    <td className="mkt-name"><strong data-no-translate="true">{s.campaign}</strong>{s.note&&<small data-no-translate="true">{s.note}</small>}</td>
    <td data-label={t('Tarikh')}>{fmtDate(s.date)}</td><td data-label={t('Platform')}>{PLATFORMS[s.platform]}</td><td data-label={t('Kreatif')} data-no-translate="true">{s.content||'—'}</td><td data-label={t('Jumlah')}><b>{money(s.amount)}</b></td>
    {data.canManageSpend&&<td className="mkt-row-action"><button type="button" className="icon-button mkt-delete" disabled={busy} onClick={()=>remove(s)} aria-label={`${t('Padam')} ${s.campaign} ${s.date}`} title={t('Padam')}><Trash2 size={15}/></button></td>}
-  </tr>)}</tbody></table></div>
+  </tr>)}</tbody></table>{data.spend.length>LIMIT&&<button type="button" className="text-link mkt-more" onClick={()=>setShowAll(!showAll)}>{showAll?'Tunjuk terkini sahaja':`Tunjuk semua (${data.spend.length})`}</button>}</div>
   :<div className="empty-state mkt-empty"><Wallet size={26} aria-hidden="true"/><p>{data.canManageSpend?'Belum ada perbelanjaan untuk tempoh ini. Klik "Tambah perbelanjaan" untuk merekod jumlah daripada Ads Manager.':'Belum ada perbelanjaan direkod untuk tempoh ini.'}</p></div>}
  </section>;
 }
