@@ -546,7 +546,7 @@ body{position:relative;isolation:isolate}
  .mkt-presets{display:grid;grid-template-columns:repeat(4,1fr);width:100%}.mkt-presets button{padding:6px 4px}
  .mkt-range{flex:1 1 auto;min-width:0;justify-content:space-between}.mkt-range input{min-width:0;flex:1}
  .mkt-basis{width:100%;display:grid;grid-template-columns:auto 1fr 1fr}
- .mkt-hero{grid-template-columns:1fr 1fr}.mkt-hero-main{padding:16px}.mkt-hero-main strong{font-size:30px}
+ .mkt-hero{grid-template-columns:1fr 1fr}.mkt-hero-main{padding:16px}.mkt-hero-main strong{font-size:25px}
  .mkt-kpis{grid-template-columns:1fr 1fr;gap:10px}.mkt-metric{padding:14px}.mkt-metric strong{font-size:21px}.mkt-metric:last-child{grid-column:1/-1}
  .mkt .admin-card{padding:16px}
  .mkt-card-head{flex-wrap:wrap}
